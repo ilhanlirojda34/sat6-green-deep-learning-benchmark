@@ -9,12 +9,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from src.config import ANALYSIS_DIR, ENVIRONMENT_JSON, INFERENCE_PASSES, MODEL_NAMES, RUNS_CSV  # noqa: E402
 
 MODEL_LABELS = {"mlp": "MLP", "small_cnn": "Small CNN", "medium_cnn": "Medium CNN", "deep_cnn": "Deep CNN"}
+# Grafik metinleri raporun dili olan Türkçe; ondalık ayırıcı virgül
 # Renk-körlüğü doğrulamasından geçmiş kategorik palet, sabit sıra; şekil ikincil kodlama
 MODEL_COLORS = {"mlp": "#257de0", "small_cnn": "#f47230", "medium_cnn": "#00b894", "deep_cnn": "#f2a600"}
 MODEL_MARKERS = {"mlp": "o", "small_cnn": "s", "medium_cnn": "^", "deep_cnn": "D"}
@@ -175,7 +177,14 @@ def write_quality_report(runs: pd.DataFrame) -> None:
     print(text)
 
 
+def turkish_decimal(value: float, _position=None) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
 def style_axis(axis, x_label: str, y_label: str) -> None:
+    for scale_axis, scale in ((axis.xaxis, axis.get_xscale()), (axis.yaxis, axis.get_yscale())):
+        if scale == "linear" and scale_axis.units is None:  # kategorik eksenlere dokunma
+            scale_axis.set_major_formatter(FuncFormatter(turkish_decimal))
     axis.set_xlabel(x_label, color=TEXT_SECONDARY)
     axis.set_ylabel(y_label, color=TEXT_SECONDARY)
     axis.tick_params(which="both", colors=TEXT_SECONDARY, labelsize=8)
@@ -206,10 +215,10 @@ def save(figure, name: str) -> None:
 
 def plot_scaling(summary: pd.DataFrame) -> None:
     panels = (
-        ("train_time_s", "Training time (s)", 1),
-        ("train_total_energy_j", "Training energy, GPU+CPU (kJ)", 1 / J_PER_KJ),
-        ("train_peak_vram_mb", "Peak VRAM, training (MB)", 1),
-        ("macro_f1", "Macro-F1 (test)", 1),
+        ("train_time_s", "Eğitim süresi (s)", 1),
+        ("train_total_energy_j", "Eğitim enerjisi, GPU+CPU (kJ)", 1 / J_PER_KJ),
+        ("train_peak_vram_mb", "Eğitimde en yüksek VRAM (MB)", 1),
+        ("macro_f1", "Makro-F1 (test)", 1),
     )
     figure, axes = plt.subplots(2, 2, figsize=(7.2, 5.4))
     for axis, (column, label, scale) in zip(axes.flat, panels):
@@ -218,7 +227,7 @@ def plot_scaling(summary: pd.DataFrame) -> None:
             axis.errorbar(values["n_train"] / SAMPLES_PER_THOUSAND, values[(column, "mean")] * scale,
                           yerr=values[(column, "std")] * scale, color=MODEL_COLORS[model], marker=MODEL_MARKERS[model],
                           markersize=5, linewidth=2, capsize=3, label=MODEL_LABELS[model])
-        style_axis(axis, "Training samples (thousands)", label)
+        style_axis(axis, "Eğitim örneği sayısı (bin)", label)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     figure.legend(handles, labels, loc="upper center", ncol=4, frameon=False, fontsize=8)
     figure.tight_layout(rect=(0, 0, 1, 0.95))
@@ -237,8 +246,7 @@ def plot_tradeoff(runs: pd.DataFrame) -> None:
         points[model] = (energy.mean(), score.mean())
     label_points(axis, points)
     axis.set_xscale("log")
-    style_axis(axis, "Training energy, GPU+CPU (kJ, log scale)", "Macro-F1 (test)")
-    axis.set_title("Performance vs energy cost (100% data)", fontsize=9, color=TEXT_PRIMARY)
+    style_axis(axis, "Eğitim enerjisi, GPU+CPU (kJ, log ölçek)", "Makro-F1 (test)")
     save(figure, "fig2_performance_energy_tradeoff")
 
 
@@ -256,8 +264,7 @@ def plot_inference(runs: pd.DataFrame) -> None:
     label_points(axis, points)
     axis.set_xscale("log")
     axis.set_yscale("log")
-    style_axis(axis, "Theoretical forward cost (MFLOPs / image)", "Measured inference time (µs / image)")
-    axis.set_title("Inference: theory vs measurement (batch 1024)", fontsize=9, color=TEXT_PRIMARY)
+    style_axis(axis, "Teorik ileri geçiş maliyeti (MFLOP / görüntü)", "Ölçülen çıkarım süresi (µs / görüntü)")
     save(figure, "fig3_inference_theory_vs_measured")
 
 
@@ -267,9 +274,9 @@ def plot_roofline(complexity: pd.DataFrame, environment: dict) -> None:
     intensities = np.logspace(-1, 3, 200)
     figure, axis = plt.subplots(figsize=(4.8, 3.6))
     axis.plot(intensities, np.minimum(peak, intensities * bandwidth), color=TEXT_PRIMARY, linewidth=1.5)
-    axis.annotate(f"FP32 peak {peak / 1e3:.1f} TFLOP/s", (intensities[-1], peak), xytext=(-4, 4),
+    axis.annotate(f"FP32 tepe: {turkish_decimal(round(peak / 1e3, 1))} TFLOP/s", (intensities[-1], peak), xytext=(-4, 4),
                   textcoords="offset points", ha="right", fontsize=7, color=TEXT_SECONDARY)
-    axis.annotate(f"Memory bandwidth {bandwidth:.0f} GB/s", (intensities[0], intensities[0] * bandwidth),
+    axis.annotate(f"Bellek bant genişliği: {bandwidth:.0f} GB/s", (intensities[0], intensities[0] * bandwidth),
                   xytext=(10, -4), textcoords="offset points", fontsize=7, color=TEXT_SECONDARY)
     points = {}
     for model, row in zip(MODEL_NAMES, complexity.itertuples()):
@@ -280,8 +287,7 @@ def plot_roofline(complexity: pd.DataFrame, environment: dict) -> None:
     label_points(axis, points, offsets={"medium_cnn": (-6, 6, "right"), "deep_cnn": (6, -12, "left")})
     axis.set_xscale("log")
     axis.set_yscale("log")
-    style_axis(axis, "Arithmetic intensity (FLOP / byte, analytical)", "Achieved training throughput (GFLOP/s)")
-    axis.set_title("Roofline: RTX 5060 Laptop GPU, FP32 training", fontsize=9, color=TEXT_PRIMARY)
+    style_axis(axis, "Aritmetik yoğunluk (FLOP / bayt, analitik)", "Ölçülen eğitim hızı (GFLOP/s)")
     save(figure, "fig4_roofline")
 
 
@@ -291,9 +297,9 @@ def plot_energy_breakdown(runs: pd.DataFrame) -> None:
     idle = (full["idle_gpu_power_w"].mean() + full["idle_cpu_power_w"].mean()) * full["train_time_s"].mean()
     gpu_dynamic = full["train_gpu_energy_j"].mean() - full["idle_gpu_power_w"].mean() * full["train_time_s"].mean()
     cpu_dynamic = full["train_cpu_energy_j"].mean() - full["idle_cpu_power_w"].mean() * full["train_time_s"].mean()
-    parts = pd.DataFrame({"GPU (load)": gpu_dynamic, "CPU (load)": cpu_dynamic, "Idle baseline": idle}).clip(lower=0)
+    parts = pd.DataFrame({"GPU (yük)": gpu_dynamic, "CPU (yük)": cpu_dynamic, "Boşta taban güç": idle}).clip(lower=0)
     shares = 100 * parts.div(parts.sum(axis=1), axis=0)
-    colors = {"GPU (load)": MODEL_COLORS["mlp"], "CPU (load)": MODEL_COLORS["small_cnn"], "Idle baseline": IDLE_COLOR}
+    colors = {"GPU (yük)": MODEL_COLORS["mlp"], "CPU (yük)": MODEL_COLORS["small_cnn"], "Boşta taban güç": IDLE_COLOR}
 
     figure, axis = plt.subplots(figsize=(4.8, 2.8))
     labels = [MODEL_LABELS[model] for model in shares.index]
@@ -302,11 +308,11 @@ def plot_energy_breakdown(runs: pd.DataFrame) -> None:
         axis.barh(labels, shares[part], left=left, color=colors[part], edgecolor="white", linewidth=2, label=part, height=0.6)
         left += shares[part].to_numpy()
     for position, total in enumerate(full["train_total_energy_j"].mean() / J_PER_KJ):
-        axis.annotate(f"{total:.1f} kJ", (100, position), xytext=(4, 0), textcoords="offset points",
+        axis.annotate(f"{turkish_decimal(round(total, 1))} kJ", (100, position), xytext=(4, 0), textcoords="offset points",
                       va="center", fontsize=7, color=TEXT_SECONDARY)
     axis.set_xlim(0, 100)
     axis.invert_yaxis()
-    style_axis(axis, "Share of training energy (%)", "")
+    style_axis(axis, "Eğitim enerjisindeki pay (%)", "")
     axis.legend(loc="upper center", bbox_to_anchor=(0.5, 1.2), ncol=3, frameon=False, fontsize=7)
     save(figure, "fig5_energy_breakdown")
 
@@ -321,9 +327,8 @@ def plot_time_vs_flops(summary: pd.DataFrame, runs: pd.DataFrame) -> None:
                       markersize=5, linewidth=2, capsize=3, label=MODEL_LABELS[model])
     axis.set_xscale("log")
     axis.set_yscale("log")
-    style_axis(axis, "Theoretical training cost (TFLOPs)", "Measured training time (s)")
+    style_axis(axis, "Teorik eğitim maliyeti (TFLOP)", "Ölçülen eğitim süresi (s)")
     axis.legend(frameon=False, fontsize=7)
-    axis.set_title("Training: theoretical cost vs measured time", fontsize=9, color=TEXT_PRIMARY)
     save(figure, "fig6_training_theory_vs_measured")
 
 
