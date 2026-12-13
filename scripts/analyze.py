@@ -13,7 +13,14 @@ from matplotlib.ticker import FuncFormatter  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from src.config import ANALYSIS_DIR, ENVIRONMENT_JSON, INFERENCE_PASSES, MODEL_NAMES, RUNS_CSV  # noqa: E402
+from src.config import (  # noqa: E402
+    ANALYSIS_DIR,
+    ENVIRONMENT_JSON,
+    GRID_CARBON_INTENSITY_G_PER_KWH,
+    INFERENCE_PASSES,
+    MODEL_NAMES,
+    RUNS_CSV,
+)
 
 MODEL_LABELS = {"mlp": "MLP", "small_cnn": "Small CNN", "medium_cnn": "Medium CNN", "deep_cnn": "Deep CNN"}
 # Grafik metinleri raporun dili olan Türkçe; ondalık ayırıcı virgül
@@ -38,6 +45,8 @@ FLOPS_PER_GFLOP = 1e9
 FLOPS_PER_TFLOP = 1e12
 SAMPLES_PER_THOUSAND = 1e3
 JOULES_PER_KWH = 3.6e6
+FLOPS_PER_FMA = 2
+HZ_PER_MHZ = 1e6
 
 # (sütun, etiket, ölçek, ondalık) - özet tablodaki metrikler
 SUMMARY_METRICS = (
@@ -59,8 +68,21 @@ def load_runs() -> pd.DataFrame:
     runs["train_flops_total"] = runs["train_flops_per_sample"] * runs["n_train"] * runs["epochs"]
     runs["train_achieved_flops"] = runs["train_flops_total"] / runs["train_time_s"]
     runs["train_arithmetic_intensity"] = runs["train_flops_per_sample"] / runs["train_bytes_per_sample"]
+    # CO2 türetilmiş bir büyüklüktür: güncel şebeke yoğunluğuyla ölçülen enerjiden yeniden hesaplanır
+    for phase in ("train", "infer"):
+        runs[f"{phase}_co2_g"] = runs[f"{phase}_total_energy_j"] / JOULES_PER_KWH * GRID_CARBON_INTENSITY_G_PER_KWH
     runs["model"] = pd.Categorical(runs["model"], categories=MODEL_NAMES, ordered=True)
     return runs
+
+
+def sustained_peak_fp32_flops(runs: pd.DataFrame, environment: dict) -> float:
+    """Çatı çizgisi tavanı: kartın deney boyunca gerçekten çalıştığı ortalama SM saatiyle FP32 tepe hızı.
+
+    NVML'in bildirdiği en yüksek saat (gpu_max_sm_clock_mhz) eğitimde hiç sürdürülmediği için tavan olarak
+    kullanılırsa ulaşılan yüzde olduğundan düşük görünür.
+    """
+    sustained_clock_hz = runs["train_gpu_sm_clock_mean_mhz"].mean() * HZ_PER_MHZ
+    return FLOPS_PER_FMA * environment["gpu_cuda_cores"] * sustained_clock_hz
 
 
 def mean_std(runs: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
@@ -95,7 +117,7 @@ def scaling_exponent(runs: pd.DataFrame, model: str, column: str) -> float:
 
 
 def write_complexity_table(runs: pd.DataFrame, environment: dict) -> pd.DataFrame:
-    peak_flops = environment["gpu_peak_fp32_tflops"] * FLOPS_PER_TFLOP
+    peak_flops = sustained_peak_fp32_flops(runs, environment)
     bandwidth = environment["gpu_memory_bandwidth_gb_per_s"] * 1e9
     ridge_point = peak_flops / bandwidth
     full = runs[runs["fraction"] == FULL_DATA_FRACTION]
@@ -149,7 +171,7 @@ def write_green_ai_table(runs: pd.DataFrame) -> None:
     ) / JOULES_PER_KWH
     footer = (
         f"\n\nWhole experiment ({len(runs)} runs): {total_energy_kwh:.3f} kWh measured, "
-        f"{total_co2:.0f} g CO2 at the Türkiye grid intensity."
+        f"{total_co2:.0f} g CO2 at the Türkiye grid intensity ({GRID_CARBON_INTENSITY_G_PER_KWH} g/kWh)."
     )
     (ANALYSIS_DIR / "green_ai_metrics.md").write_text(table.to_markdown(floatfmt=".4g") + footer, encoding="utf-8")
 
@@ -268,8 +290,8 @@ def plot_inference(runs: pd.DataFrame) -> None:
     save(figure, "fig3_inference_theory_vs_measured")
 
 
-def plot_roofline(complexity: pd.DataFrame, environment: dict) -> None:
-    peak = environment["gpu_peak_fp32_tflops"] * 1e3  # GFLOP/s
+def plot_roofline(complexity: pd.DataFrame, peak_flops: float, environment: dict) -> None:
+    peak = peak_flops / FLOPS_PER_GFLOP
     bandwidth = environment["gpu_memory_bandwidth_gb_per_s"]
     intensities = np.logspace(-1, 3, 200)
     figure, axis = plt.subplots(figsize=(4.8, 3.6))
@@ -343,7 +365,7 @@ def main() -> None:
     plot_scaling(summary)
     plot_tradeoff(runs)
     plot_inference(runs)
-    plot_roofline(complexity, environment)
+    plot_roofline(complexity, sustained_peak_fp32_flops(runs, environment), environment)
     plot_energy_breakdown(runs)
     plot_time_vs_flops(summary, runs)
     print(f"\nTablolar ve grafikler: {ANALYSIS_DIR}")

@@ -37,8 +37,9 @@ HARDWARE_MONITOR_URL = "http://localhost:8085/data.json"
 CPU_PACKAGE_POWER_SENSOR = "/amdcpu/0/power/0"
 CPU_TEMPERATURE_SENSOR = "/amdcpu/0/temperature/2"  # Core (Tctl/Tdie)
 
-# Türkiye elektrik şebekesi karbon yoğunluğu, Nisan 2025 - Mart 2026 (lowcarbonpower.org, Türkiye sayfası)
-GRID_CARBON_INTENSITY_G_PER_KWH = 380
+# Türkiye elektrik şebekesi karbon yoğunluğu: deney tarihine (Aralık 2026) en yakın 12 aylık ortalama,
+# Ekim 2025 - Eylül 2026 (lowcarbonpower.org, Türkiye sayfası)
+GRID_CARBON_INTENSITY_G_PER_KWH = 330
 # RTX 5060 Laptop GPU bellek bant genişliği (NVIDIA RTX 50 Series Laptops resmi özellik tablosu)
 GPU_MEMORY_BANDWIDTH_GB_PER_S = 384
 CUDA_CORES_PER_SM = 128  # Blackwell; 26 SM x 128 = 3328 CUDA çekirdeği (NVIDIA özellik tablosu)
