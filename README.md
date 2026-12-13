@@ -55,9 +55,17 @@ python -m scripts.analyze           # tablolar ve grafikler -> results/analysis/
 - `src/results.py` — sonuç CSV'si
 - `scripts/` — çalıştırılabilir betikler
 - `results/` — ham deney çıktıları (`runs.csv`, `environment.json`) ve `analysis/`
+  (makaledeki tablo ve grafiklerin üretildiği çıktılar). `pilot.csv` ve `smoke.csv`
+  ölçüm altyapısını sınamak için yapılan deneme koşumlarıdır, analizde ve makalede kullanılmaz.
+- `report/` — IEEE formatında makale ve grafikler
 
 ## Ölçüm notları
 
 - Hassasiyet saf FP32'dir (TF32 kapalı), roofline'daki FP32 tepe değeriyle karşılaştırılabilir olsun diye.
 - Net enerji = toplam enerji − (koşum öncesi ölçülen boşta güç × süre).
 - Bellek trafiği analitik bir tahmindir (önbellek etkileri yok); aritmetik yoğunluk buna göre hesaplanır.
+- `environment.json` deney anında otomatik kaydedilen ortam bilgisidir; içindeki `gpu_peak_fp32_tflops`
+  (20,57, NVML'in bildirdiği en yüksek saatten) ve `grid_carbon_intensity_g_per_kwh` (380) değerleri
+  analizde kullanılmaz. `scripts/analyze.py` FP32 tepe değerini deney boyunca ölçülen ortalama SM saatinden
+  (≈18,5 TFLOP/s), CO₂'yi ise `src/config.py`'deki güncel şebeke yoğunluğundan (330 gCO₂/kWh,
+  Ekim 2025–Eylül 2026) ölçülen enerjiyle yeniden hesaplar.
