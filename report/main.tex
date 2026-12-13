@@ -1,0 +1,429 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[turkish,shorthands=:!]{babel}
+\usepackage{mathptmx}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\IEEEkeywordsname}{Anahtar Kelimeler}
+\graphicspath{{figures/}}
+
+% IEEE konferans şablonundaki yazar satırı ayırıcısı (3 + 2 yazar yerleşimi için)
+\makeatletter
+\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}
+\makeatother
+
+\begin{document}
+
+\title{SAT-6 Hava Görüntüleri Üzerinde Derin Öğrenme Modellerinin Zaman, Bellek ve Enerji Karmaşıklığının Deneysel Analizi}
+
+\author{
+\IEEEauthorblockN{Rojda İlhanlı}
+\IEEEauthorblockA{\textit{Bilgisayar Mühendisliği Bölümü} \\
+\textit{İstanbul Sağlık ve Teknoloji Üniversitesi}\\
+İstanbul, Türkiye \\
+rojda.ilhanli@istun.edu.tr}
+\and
+\IEEEauthorblockN{Ömer Hüseyin Ellidokuzoğlu}
+\IEEEauthorblockA{\textit{Bilgisayar Mühendisliği Bölümü} \\
+\textit{İstanbul Sağlık ve Teknoloji Üniversitesi}\\
+İstanbul, Türkiye \\
+omer.ellidokuzoglu@istun.edu.tr}
+\and
+\IEEEauthorblockN{İclal Azra Öztürk}
+\IEEEauthorblockA{\textit{Bilgisayar Mühendisliği Bölümü} \\
+\textit{İstanbul Sağlık ve Teknoloji Üniversitesi}\\
+İstanbul, Türkiye \\
+iclal.ozturk@istun.edu.tr}
+\linebreakand
+\IEEEauthorblockN{Muhammed Talha Özdemir}
+\IEEEauthorblockA{\textit{Bilgisayar Mühendisliği Bölümü} \\
+\textit{İstanbul Sağlık ve Teknoloji Üniversitesi}\\
+İstanbul, Türkiye \\
+muhammed.ozdemir@istun.edu.tr}
+\and
+\IEEEauthorblockN{Hüseyin Emir Abasız}
+\IEEEauthorblockA{\textit{Bilgisayar Mühendisliği Bölümü} \\
+\textit{İstanbul Sağlık ve Teknoloji Üniversitesi}\\
+İstanbul, Türkiye \\
+huseyin.abasiz@istun.edu.tr}
+}
+
+\maketitle
+
+\begin{abstract}
+Derin öğrenme modelleri çoğunlukla yalnızca doğruluk açısından karşılaştırılmakta, eğitim ve çıkarım sırasında harcanan zaman, bellek ve enerji ise raporlanmamaktadır. Bu çalışmada artan karmaşıklıktaki dört model, çok katmanlı algılayıcı ile küçük, orta ve derin evrişimli sinir ağları, SAT-6 hava görüntüsü veri seti üzerinde aynı donanım ve aynı deney protokolüyle karşılaştırılmıştır. Her model üç farklı eğitim verisi büyüklüğünde beşer kez eğitilmiş, toplam altmış koşumda süre, en yüksek bellek kullanımı, GPU ve CPU enerjisi ile sınıflandırma başarısı ölçülmüştür. Enerji, anlık güç okumaları yerine saniyede yirmi örnekle alınan güç eğrisinin integrali olarak hesaplanmış ve boşta tüketilen taban güç ayrıca raporlanmıştır. Sonuçlar, eğitim süresi ve enerjinin veri büyüklüğüyle doğrusal arttığını göstermektedir. Derin model en yüksek başarıya ulaşırken, küçük evrişimli ağ yedi kat daha az enerjiyle neredeyse aynı başarıyı elde etmiştir. Çatı çizgisi modeli, küçük modellerin GPU kapasitesinin çok küçük bir bölümünü kullandığını ve teorik işlem sayısının ölçülen süreyi tek başına açıklayamadığını ortaya koymuştur.
+\end{abstract}
+
+\begin{IEEEkeywords}
+derin öğrenme, hesaplama karmaşıklığı, enerji verimliliği, yeşil yapay zekâ, çatı çizgisi modeli, evrişimli sinir ağları
+\end{IEEEkeywords}
+
+\section{Giriş}
+
+Derin öğrenme modellerinin başarısı son on yılda büyük ölçüde artan model büyüklüğü ve hesaplama gücüyle elde edilmiştir. Bu artışın bir bedeli vardır: Strubell vd.~\cite{strubell2019} büyük dil modellerinin eğitiminin önemli miktarda enerji ve karbon salımına yol açtığını göstermiş, Schwartz vd.~\cite{schwartz2020} ise yalnızca doğruluğa odaklanan ``Kırmızı Yapay Zekâ'' anlayışına karşı, hesaplama maliyetini de birincil değerlendirme ölçütü sayan ``Yeşil Yapay Zekâ'' yaklaşımını önermiştir. Buna karşın akademik çalışmaların büyük kısmı hâlâ modelleri yalnızca doğruluk tablosuyla karşılaştırmakta, eğitim süresi, bellek ve enerji ihtiyacını raporlamamaktadır~\cite{henderson2020}.
+
+Algoritma analizi açısından bir modelin maliyeti genellikle asimptotik karmaşıklıkla, yani parametre sayısı ve işlem (FLOP) sayısıyla ifade edilir. Ancak modern GPU'larda ölçülen süre yalnızca işlem sayısına değil, bellek trafiğine, çekirdek (kernel) başlatma maliyetlerine ve donanımın ne kadar dolu kullanılabildiğine de bağlıdır~\cite{williams2009,sze2017}. Dolayısıyla teorik karmaşıklığın deneysel ölçümlerle doğrulanması gerekir. Bu çalışmanın araştırma sorusu şudur: Aynı veri seti ve donanımda, artan karmaşıklıktaki derin öğrenme modellerinin eğitim ve çıkarım süresi, bellek ve enerji maliyeti veri büyüklüğüyle nasıl değişir, bu maliyet teorik karmaşıklıkla ne ölçüde açıklanabilir ve ek hesaplama maliyeti karşılığında makro-F1'de ne kadar artış elde edilir?
+
+Bu çalışmanın katkıları şunlardır:
+\begin{itemize}
+\item Artan karmaşıklıktaki dört modelin (MLP, Small CNN, Medium CNN, Deep CNN) SAT-6 veri setinde süre, bellek, enerji ve başarı açısından aynı donanım ve protokolle karşılaştırılması; her yapılandırma için beş tekrar ve ortalama \ensuremath{\pm} standart sapma raporlanması.
+\item GPU enerjisinin NVML ile saniyede 20 örnekle, CPU paket enerjisinin donanım sensörleriyle ölçülmesi ve boşta tüketilen taban gücün toplam enerjiden ayrılması.
+\item Teorik maliyetin (MAC, FLOP, analitik bellek trafiği) ölçülen süreyle çatı çizgisi (roofline) modeli üzerinden ilişkilendirilmesi.
+\item Ölçülen enerjinin Türkiye elektrik şebekesinin karbon yoğunluğuyla karbon salımına dönüştürülmesi ve enerji başına başarı gibi Yeşil Yapay Zekâ metriklerinin raporlanması.
+\end{itemize}
+
+Makalenin geri kalanı şöyle düzenlenmiştir: Bölüm~II ilgili çalışmaları, Bölüm~III teorik arka planı, Bölüm~IV yöntemi ve deney ortamını, Bölüm~V deneysel sonuçları ve tartışmayı, Bölüm~VI ise sonuçları ve gelecek çalışmaları sunmaktadır.
+
+\section{İlgili Çalışmalar}
+
+\textit{Derin öğrenmenin enerji maliyeti:} Strubell vd.~\cite{strubell2019} doğal dil işleme modellerinin eğitimindeki enerji tüketimini ve karbon salımını tahmin eden ilk kapsamlı çalışmalardan birini sunmuştur. Lacoste vd.~\cite{lacoste2019} ve Patterson vd.~\cite{patterson2021}, karbon salımının donanıma, eğitim süresine ve kullanılan elektrik şebekesinin karbon yoğunluğuna bağlı olduğunu göstermiştir. Henderson vd.~\cite{henderson2020} enerji ve karbon ölçümlerinin sistematik raporlanması için bir çerçeve önermiştir. García-Martín vd.~\cite{garcia2019} makine öğrenmesinde enerji tüketimini tahmin etme yöntemlerini derlemiştir. Santos vd.~\cite{santos2024} altı makine öğrenmesi modelini üç ikili sınıflandırma veri setinde başarım ve enerji tüketimi açısından karşılaştırmış, model seçiminde doğrulukla birlikte enerji verimliliğinin de dikkate alınması gerektiğini vurgulamıştır.
+
+\textit{Model karmaşıklığı ve verimlilik:} Sze vd.~\cite{sze2017} derin sinir ağlarının donanım üzerinde verimli çalıştırılmasına ilişkin kapsamlı bir derleme sunmuş, Yang vd.~\cite{yang2017} ise ağırlık veya işlem sayısını azaltmanın enerji tüketimini her zaman aynı oranda azaltmadığını, enerjinin tahmininde veri taşıma maliyetinin de hesaba katılması gerektiğini göstermiştir. Williams vd.~\cite{williams2009} bir programın işlem gücüyle mi yoksa bellek bant genişliğiyle mi sınırlandığını gösteren çatı çizgisi modelini önermiştir.
+
+\textit{GPU ve CPU üzerinde güç analizi:} Mittal ve Vetter~\cite{mittal2014} GPU enerji verimliliğini analiz etme yöntemlerini derlemiş, Holm vd.~\cite{holm2020} Python ile GPU hesaplamada performans ve enerji verimliliğini incelemiştir. Çetinkaya ve Sertbaş~\cite{cetinkaya2022} CNN, RNN ve LSTM modellerini farklı GPU ve CPU mimarilerinde çalıştırarak süre ve güç tüketimini karşılaştırmıştır. Ancak bu çalışmada güç yalnızca işlemin başında ve sonunda anlık olarak ölçülmüş, her deney tek kez çalıştırılmış ve farklı deneylerde farklı donanım ve veri setleri kullanılmıştır. Bizim çalışmamız bu sınırlılıkları; sürekli örneklenen güç eğrisinden enerji hesaplayarak, her yapılandırmayı beş kez tekrarlayarak ve tüm modelleri aynı donanım, veri bölmesi ve ön işlemeyle karşılaştırarak gidermeyi amaçlamaktadır.
+
+\section{Teorik Arka Plan ve Karmaşıklık Analizi}
+
+\subsection{Modellerin Hesaplama Maliyeti}
+
+Girdi boyutu $d_\mathrm{in}$, çıktı boyutu $d_\mathrm{out}$ olan bir tam bağlantılı katmanın tek örnek için çarpma-toplama (MAC) sayısı ve parametre sayısı
+\begin{equation}
+\mathrm{MAC}_\mathrm{FC} = d_\mathrm{in} d_\mathrm{out}, \qquad P_\mathrm{FC} = d_\mathrm{in} d_\mathrm{out} + d_\mathrm{out}
+\end{equation}
+olarak verilir. $C_\mathrm{in}$ girişli, $C_\mathrm{out}$ çıkışlı, $k \times k$ çekirdekli ve $H \times W$ çıktı haritası üreten bir evrişim katmanı için ise
+\begin{equation}
+\mathrm{MAC}_\mathrm{conv} = H W C_\mathrm{out} C_\mathrm{in} k^2, \qquad P_\mathrm{conv} = C_\mathrm{out} C_\mathrm{in} k^2
+\end{equation}
+geçerlidir. Evrişimde ağırlıklar uzamsal konumlar arasında paylaşıldığından MAC sayısı parametre sayısından $HW$ kat büyüktür; tam bağlantılı katmanda ise her parametre örnek başına yalnızca bir kez kullanılır. Bu nedenle parametre sayısı ile hesaplama maliyeti farklı büyüklüklerdir.
+
+Geri yayılım, ileri geçişin yaklaşık iki katı işlem gerektirdiğinden (girdi ve ağırlık gradyanları) bir eğitim adımının maliyeti ileri geçişin yaklaşık üç katıdır. $N$ eğitim örneği ve $E$ epoch için toplam eğitim maliyeti
+\begin{equation}
+T_\mathrm{train} \approx 3 \cdot 2\,\mathrm{MAC} \cdot N \cdot E \;\; \mathrm{FLOP} \in O(N E \cdot \mathrm{MAC})
+\label{eq:train}
+\end{equation}
+olur. Sabit model ve epoch sayısı için eğitim süresinin veri büyüklüğüyle doğrusal ($O(N)$) artması beklenir. Çıkarım maliyeti görüntü başına $O(\mathrm{MAC})$'tır.
+
+Bellek açısından, $P$ parametreli bir model Adam optimizasyonuyla eğitilirken ağırlık, gradyan ve iki moment vektörü için yaklaşık $4P$ sayı saklanır. Ara aktivasyonların belleği ise küme (batch) boyutu $B$ ile orantılıdır ve $O(B \sum_l a_l)$ olarak yazılabilir; burada $a_l$, $l$. katmanın aktivasyon sayısıdır.
+
+\subsection{Çatı Çizgisi Modeli}
+
+Bir çekirdeğin aritmetik yoğunluğu $I$, yapılan işlem sayısının bellekten taşınan bayta oranıdır (FLOP/bayt). Çatı çizgisi modeline göre ulaşılabilecek en yüksek işlem hızı
+\begin{equation}
+P_\mathrm{att} = \min\left(P_\mathrm{peak},\; I \cdot \beta\right)
+\label{eq:roofline}
+\end{equation}
+ile verilir~\cite{williams2009}. Burada $P_\mathrm{peak}$ donanımın tepe işlem hızı, $\beta$ bellek bant genişliğidir. $I < P_\mathrm{peak}/\beta$ olan çekirdekler bellek bant genişliğiyle, büyük olanlar ise işlem gücüyle sınırlıdır. Bu çalışmada her model için eğitimdeki aritmetik yoğunluk, katman girdi ve çıktılarının okunup yazıldığı, ağırlıkların küme başına bir kez okunduğu varsayımıyla analitik olarak hesaplanmıştır. Bu tahmin önbellek etkilerini içermediğinden bir alt sınır niteliğindedir.
+
+\subsection{Enerji}
+
+Bir işlemin enerjisi güç eğrisinin zamana göre integralidir. Örneklenmiş güç değerleri $p_i$ ve zaman damgaları $t_i$ için yamuk kuralıyla
+\begin{equation}
+E = \int_0^T p(t)\,dt \approx \sum_i \frac{p_i + p_{i+1}}{2}\,(t_{i+1} - t_i) = \bar{P} \cdot T
+\label{eq:energy}
+\end{equation}
+yazılır. Bu ifade, föyde verilen $E = P_\mathrm{avg} \cdot T$ ilişkisinin örneklenmiş halidir. Sistemin boşta tükettiği güç $P_\mathrm{idle}$ ile çarpılan süre toplamdan çıkarıldığında modelin kendisine atfedilebilecek net enerji elde edilir:
+\begin{equation}
+E_\mathrm{net} = E - P_\mathrm{idle} \cdot T .
+\label{eq:net}
+\end{equation}
+Karbon salımı, ölçülen enerjinin şebekenin karbon yoğunluğuyla (gCO$_2$/kWh) çarpılmasıyla hesaplanır~\cite{lacoste2019}.
+
+\section{Metodoloji ve Deney Ortamı}
+
+\subsection{Veri Seti}
+
+Deneylerde DeepSat projesinin SAT-6 veri seti~\cite{basu2015}, Kaggle üzerinden CSV biçiminde dağıtılan sürümüyle~\cite{kaggle} kullanılmıştır. Veri seti ABD Ulusal Tarım Görüntüleme Programı (NAIP) hava görüntülerinden çıkarılmış 405.000 adet $28 \times 28$ piksellik yamadan oluşur. Her yama kırmızı, yeşil, mavi ve yakın kızılötesi olmak üzere dört banda sahiptir ve altı sınıftan birine aittir: bina, çıplak arazi, ağaç, çayır, yol ve su. Veri seti 324.000 eğitim ve 81.000 test örneği olarak hazır biçimde bölünmüştür. Veri hazırlama betiği her örneğin 3.136 piksel değeri ve tek bir sınıf etiketi içerdiğini doğrulamış; eksik veya bozuk örnek bulunmamıştır. Sınıflar dengesizdir: eğitim setinde en küçük sınıf (yol) 8.192, en büyük sınıf (su) 120.332 örnek içerir. Bu nedenle başarı ölçütü olarak doğruluğun yanında sınıfları eşit ağırlıklandıran makro-F1 kullanılmıştır. Görüntüler, eğitim setinden hesaplanan kanal ortalaması ve standart sapmasıyla standartlaştırılmış, veri artırma uygulanmamıştır.
+
+\subsection{Modeller}
+
+Karşılaştırılan modeller Tablo~\ref{tab:models}'de özetlenmiştir. MLP, girdiyi düzleştirip 512 ve 256 nöronlu iki gizli katmandan geçirir. Üç CNN aynı yapı taşlarından oluşur: $3 \times 3$ evrişim, toplu normalleştirme (batch normalization)~\cite{ioffe2015}, ReLU ve $2 \times 2$ en büyük havuzlama. CNN'ler arasında yalnızca derinlik ve genişlik değişmektedir: Small CNN iki blok (32, 64 filtre), Medium CNN üç blok (64, 128, 256 filtre), Deep CNN ise VGG~\cite{simonyan2015} tarzında her blokta iki evrişim bulunan dört blok (64--512 filtre) içerir. Tüm modeller tek bir tam bağlantılı sınıflandırıcı katmanla sonlanır. Böylece performans farkları tasarım farklılıklarından değil, model büyüklüğünden kaynaklanmaktadır.
+
+\begin{table}[!t]
+\caption{Modellerin Teorik Maliyeti}
+\label{tab:models}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Parametre & \begin{tabular}[c]{@{}r@{}}İleri geçiş\\ (MFLOP/görüntü)\end{tabular} & \begin{tabular}[c]{@{}r@{}}Eğitim\\ (TFLOP)\textsuperscript{a}\end{tabular} & \begin{tabular}[c]{@{}r@{}}Ar. yoğ.\\ (FLOP/B)\end{tabular} \\
+\midrule
+MLP        & 1.739.014 & 3,5   & 50,7    & 43,9 \\
+Small CNN  & 38.598    & 9,1   & 132,2   & 9,1  \\
+Medium CNN & 385.670   & 61,4  & 895,8   & 26,7 \\
+Deep CNN   & 4.690.950 & 298,5 & 4.352,6 & 62,6 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\raggedright\footnotesize\textsuperscript{a}Tüm eğitim verisiyle (324.000 örnek) 15 epoch, (\ref{eq:train}) eşitliğine göre.
+\end{table}
+
+\subsection{Deney Protokolü}
+
+Her model, eğitim setinin \%25, \%50 ve \%100'ü (81.000, 162.000 ve 324.000 örnek) ile beşer farklı tohum (seed) değeriyle eğitilmiştir; toplam $4 \times 3 \times 5 = 60$ koşum yapılmıştır. Alt kümeler sınıf oranlarını koruyacak şekilde tabakalı (stratified) ve iç içe seçilmiştir: aynı tohum için \%25'lik alt küme \%50'lik alt kümenin içindedir ve tüm modeller aynı alt kümeyle eğitilir. Test seti tüm koşumlarda sabittir.
+
+Tüm modeller aynı hiperparametrelerle eğitilmiştir: Adam optimizasyonu~\cite{kingma2015}, öğrenme oranı 0,001, küme boyutu 128, çapraz entropi kaybı ve sabit 15 epoch. Eğitim sürelerinin karşılaştırılabilir olması için erken durdurma kullanılmamıştır. Hiperparametreler bu tür görüntü sınıflandırma görevlerinde yaygın kullanılan değerlerden seçilmiş, hiperparametre araması yapılmamıştır (arama bütçesi sıfırdır). Model seçimi ve hiperparametre ayarı yapılmadığından ayrı bir doğrulama bölmesine gerek duyulmamıştır. Test seti eğitim süresince hiç kullanılmamış, yalnızca eğitim tamamlandıktan sonra nihai değerlendirme ve çıkarım ölçümü için kullanılmıştır. Çıkarım, 1.024'lük kümelerle test setinin tamamı üzerinde beş kez yapılmış ve ortalaması alınmıştır.
+
+Ölçümlerin güvenilirliği için şu önlemler alınmıştır: (i) Veri, disk ve veri yükleyici gürültüsünü ölçümden çıkarmak için GPU belleğinde 8 bitlik tamsayı olarak tutulmuş ve normalleştirme küme başına yapılmıştır. (ii) Her koşum ayrı bir süreçte çalıştırılmış, böylece en yüksek bellek değerleri ve CUDA başlatma maliyeti koşumlar arasında karışmamıştır. (iii) Ölçümden önce atılacak bir modelle 10 eğitim adımı çalıştırılarak ısınma yapılmıştır. (iv) cuDNN'in otomatik algoritma seçimi ve TF32 Tensor Core yolu kapatılmış, eğitim saf FP32 ile yapılmıştır. (v) Koşumların sırası rastgele karıştırılmış ve koşumlar arasında GPU'nun soğuması için 30 saniye beklenmiştir. GPU zamanlamalarında \texttt{torch.cuda.synchronize()} kullanılmıştır.
+
+\subsection{Ölçüm Altyapısı}
+
+GPU gücü, sıcaklığı, saat hızı ve kullanım oranı NVIDIA Yönetim Kütüphanesi (NVML) ile saniyede 20 kez örneklenmiş ve enerji (\ref{eq:energy}) eşitliğiyle hesaplanmıştır. Windows işletim sisteminde Python'dan işlemcinin RAPL enerji sayaçlarına doğrudan erişilemediğinden CPU paket gücü, donanım sensörlerini kendi sürücüsüyle okuyan LibreHardwareMonitor~\cite{lhm} yazılımından yaklaşık saniyede iki kez alınmıştır. Her koşumdan önce sistem 5 saniye boşta bekletilerek GPU ve CPU'nun taban gücü ölçülmüş ve (\ref{eq:net}) eşitliğiyle net enerji hesaplanmıştır. Bu güç değerleri harici bir güç ölçerle değil, GPU ve CPU'nun kendi donanım sensörlerinden yazılım aracılığıyla okunmuştur; bu nedenle raporlanan enerji, GPU kartı ve CPU paketiyle sınırlı, sensör tabanlı bir ölçümdür. En yüksek VRAM kullanımı PyTorch bellek istatistikleriyle, süreç belleği ise \texttt{psutil} ile ölçülmüştür. Karbon salımı için deney tarihine (Aralık 2026) en yakın dönem olan Ekim 2025--Eylül 2026 Türkiye şebekesi ortalaması 330~gCO$_2$/kWh kullanılmıştır~\cite{lowcarbon}.
+
+\subsection{Donanım ve Yazılım}
+
+Tüm deneyler aynı dizüstü bilgisayarda yapılmış, modeller PyTorch~\cite{paszke2019} ile gerçeklenmiştir (Tablo~\ref{tab:env}). Çatı çizgisi analizindeki FP32 tepe hızı, CUDA çekirdek sayısı ve deney boyunca ölçülen ortalama SM saat hızından (2.785~MHz) $2 \times 3.328 \times 2{,}785$~GHz $\approx 18{,}5$~TFLOP/s olarak hesaplanmıştır. NVML'in bildirdiği en yüksek saat hızı (3.090~MHz) eğitim sırasında hiç sürdürülmediğinden, tavan olarak kartın gerçekte çalıştığı saat hızı alınmıştır. Bellek bant genişliği üretici belgesinden~\cite{nvidia} 384~GB/s olarak alınmıştır. Kaynak kodlar, ham ölçümler ve analiz betikleri \url{https://github.com/ilhanlirojda34/sat6-green-deep-learning-benchmark} adresinde paylaşılmıştır.
+
+\begin{table}[!t]
+\caption{Donanım ve Yazılım Ortamı}
+\label{tab:env}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Bileşen & Özellik \\
+\midrule
+Bilgisayar & ASUS TUF Gaming A16 (dizüstü) \\
+CPU & AMD Ryzen 9 8940HX, 16 çekirdek / 32 iş parçacığı \\
+RAM & 32 GB DDR5-5200 \\
+GPU & NVIDIA GeForce RTX 5060 Laptop, 8 GB, \\
+    & 26 SM, 3.328 CUDA çekirdeği, 115 W güç sınırı \\
+İşletim sistemi & Windows 11 \\
+Yazılım & Python 3.14.4, PyTorch 2.11.0, CUDA 12.8, \\
+        & cuDNN 9.19, NVIDIA sürücüsü 621.24 \\
+Güç modu & Şebekeye bağlı, en yüksek performans \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Deneysel Sonuçlar ve Tartışma}
+
+\subsection{Ölçüm Kalitesi}
+
+Altmış koşumun tamamı hatasız tamamlanmıştır. Aynı yapılandırmadaki beş tekrar arasında eğitim süresinin değişkenlik katsayısı en fazla \%2,85'tir. Koşumlar boyunca GPU sıcaklığı 79\,°C'yi geçmemiş ve ortalama GPU saat hızı tüm koşumlarda 2.745--2.855~MHz aralığında kalmıştır. Bu nedenle ısınmaya bağlı yavaşlamanın (thermal throttling) sonuçları etkilemediği değerlendirilmektedir. Tüm eğitim verisiyle elde edilen başarım ve süre sonuçları Tablo~\ref{tab:results}'te, bellek ve enerji sonuçları Tablo~\ref{tab:memory}'te verilmiştir.
+
+\begin{table*}[!t]
+\caption{Başarım ve Süre (Tüm Eğitim Verisi), Ortalama \ensuremath{\pm} Standart Sapma ($n=5$)}
+\label{tab:results}
+\centering
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & Doğruluk & \begin{tabular}[c]{@{}r@{}}Makro\\ kesinlik\end{tabular} & \begin{tabular}[c]{@{}r@{}}Makro\\ duyarlılık\end{tabular} & Makro-F1 $\uparrow$ & \begin{tabular}[c]{@{}r@{}}Eğitim\\ süresi (s) $\downarrow$\end{tabular} & \begin{tabular}[c]{@{}r@{}}Çıkarım\\ ($\mu$s/görüntü) $\downarrow$\end{tabular} \\
+\midrule
+MLP        & 0,9849 \ensuremath{\pm} 0,0024 & 0,9748 \ensuremath{\pm} 0,0054 & 0,9763 \ensuremath{\pm} 0,0044 & 0,9754 \ensuremath{\pm} 0,0044 & 140,8 \ensuremath{\pm} 4,0 & 0,72 \ensuremath{\pm} 0,10  \\
+Small CNN  & 0,9977 \ensuremath{\pm} 0,0004 & 0,9969 \ensuremath{\pm} 0,0006 & 0,9968 \ensuremath{\pm} 0,0009 & 0,9969 \ensuremath{\pm} 0,0008 & 169,0 \ensuremath{\pm} 1,6 & 4,77 \ensuremath{\pm} 0,02  \\
+Medium CNN & 0,9988 \ensuremath{\pm} 0,0005 & 0,9983 \ensuremath{\pm} 0,0005 & 0,9983 \ensuremath{\pm} 0,0008 & 0,9983 \ensuremath{\pm} 0,0006 & 210,7 \ensuremath{\pm} 1,7 & 18,69 \ensuremath{\pm} 0,03 \\
+Deep CNN   & 0,9995 \ensuremath{\pm} 0,0003 & 0,9987 \ensuremath{\pm} 0,0016 & 0,9991 \ensuremath{\pm} 0,0009 & 0,9989 \ensuremath{\pm} 0,0013 & 655,5 \ensuremath{\pm} 0,7 & 55,18 \ensuremath{\pm} 0,01 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\caption{Bellek ve Enerji (Tüm Eğitim Verisi), Ortalama \ensuremath{\pm} Standart Sapma ($n=5$)}
+\label{tab:memory}
+\centering
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & \begin{tabular}[c]{@{}r@{}}En yüksek VRAM,\\ eğitim (MB)\textsuperscript{a}\end{tabular} & \begin{tabular}[c]{@{}r@{}}En yüksek VRAM,\\ çıkarım (MB)\textsuperscript{a}\end{tabular} & \begin{tabular}[c]{@{}r@{}}Eğitim enerjisi\\ GPU+CPU (kJ)\end{tabular} & \begin{tabular}[c]{@{}r@{}}Net eğitim\\ enerjisi (kJ)\end{tabular} & \begin{tabular}[c]{@{}r@{}}Çıkarım enerjisi\\ (mJ/görüntü)\end{tabular} \\
+\midrule
+MLP        & 1.267 & 1.271 & 8,33 \ensuremath{\pm} 0,29  & 2,91 \ensuremath{\pm} 0,17  & 0,044 \ensuremath{\pm} 0,007 \\
+Small CNN  & 1.307 & 1.535 & 13,00 \ensuremath{\pm} 0,18 & 6,32 \ensuremath{\pm} 0,38  & 0,522 \ensuremath{\pm} 0,007 \\
+Medium CNN & 1.383 & 1.900 & 28,10 \ensuremath{\pm} 0,32 & 19,91 \ensuremath{\pm} 0,28 & 2,564 \ensuremath{\pm} 0,062 \\
+Deep CNN   & 1.574 & 2.235 & 91,61 \ensuremath{\pm} 0,68 & 66,43 \ensuremath{\pm} 0,87 & 7,688 \ensuremath{\pm} 0,037 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize\textsuperscript{a}Beş tekrarda aynı ölçülmüştür. Süreç belleği (RAM) tüm modellerde yaklaşık 2.610~MB'dir.
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.82\textwidth]{fig1_scaling_with_data_size}
+\caption{Eğitim verisi büyüklüğüne göre eğitim süresi, eğitim enerjisi, en yüksek VRAM kullanımı ve makro-F1. Hata çubukları beş tekrarın standart sapmasını göstermektedir.}
+\label{fig:scaling}
+\end{figure*}
+
+\subsection{Veri Büyüklüğüne Göre Ölçeklenme}
+
+Şekil~\ref{fig:scaling}, dört metriğin eğitim verisi büyüklüğüyle değişimini göstermektedir. Ölçülen değerlere $\log y = b \log N + c$ biçiminde doğru uydurulduğunda eğitim süresi için üs $b$ dört modelde de 1,000 ile 1,004 arasında, eğitim enerjisi için 1,001 ile 1,017 arasında bulunmuştur. Bu sonuç, (\ref{eq:train}) eşitliğinin öngördüğü $O(N)$ davranışını deneysel olarak doğrulamaktadır. Veri iki katına çıktığında süre ve enerji de iki katına çıkmaktadır.
+
+VRAM için üs 0,45 ile 0,62 arasında kalmıştır. Bunun nedeni deney tasarımıdır: eğitim verisinin tamamı GPU belleğinde tutulduğundan en yüksek VRAM, veri büyüklüğüyle doğrusal artan bir veri bileşeni ile modelden bağımsız sabit bir bileşenin toplamıdır. Tüm veriyle yalnızca veri yaklaşık 1.214~MB yer kaplamaktadır. Modele atfedilebilecek ek bellek ise MLP için yaklaşık 53~MB, Deep CNN için yaklaşık 360~MB'dir. Bu fark, Deep CNN'in ara aktivasyonlarının $O(B \sum_l a_l)$ belleğinden kaynaklanmaktadır. Çıkarımda küme boyutu 1.024 olduğundan aktivasyon belleği büyür ve en yüksek VRAM eğitimdekinden yüksektir (Deep CNN'de 2.235~MB). Süreç belleği (RAM) ise veri yükleme aşamasına bağlı olduğundan modeller arasında farklılaşmamış, tüm veriyle yaklaşık 2,6~GB olarak ölçülmüştür.
+
+Başarı açısından veri büyüklüğünün etkisi en çok MLP'de görülmektedir: makro-F1 \%25 veriyle 0,959'dan tüm veriyle 0,975'e çıkmıştır. CNN'lerde ise \%25 veriyle bile makro-F1 en az 0,987'dir. Sınıf bazında MLP'nin en düşük başarısı yol (0,948) ve çayır (0,961) sınıflarındadır. Bu sınıfların ayırt edilmesi uzamsal yapıya bağlıdır ve evrişim katmanları bu yapıyı MLP'ye göre çok daha iyi yakalamaktadır.
+
+\subsection{Teorik Maliyet ile Ölçülen Sürenin Karşılaştırılması}
+
+Tablo~\ref{tab:models} ile Tablo~\ref{tab:results} karşılaştırıldığında, teorik eğitim maliyeti MLP'den Deep CNN'e yaklaşık 86 kat artarken ölçülen eğitim süresinin yalnızca 4,7 kat arttığı görülmektedir (Şekil~\ref{fig:theory}). Benzer şekilde MLP'nin parametre sayısı Small CNN'in 45 katı olmasına rağmen eğitim süreleri birbirine yakındır. Yani ne parametre sayısı ne de FLOP sayısı ölçülen süreyi tek başına açıklayabilmektedir.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig6_training_theory_vs_measured}
+\caption{Teorik eğitim maliyeti ile ölçülen eğitim süresi. Her modelin üç noktası \%25, \%50 ve \%100 veriye karşılık gelmektedir.}
+\label{fig:theory}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_roofline}
+\caption{RTX 5060 Laptop GPU için FP32 çatı çizgisi ve modellerin tüm veriyle eğitimde ulaştığı işlem hızı.}
+\label{fig:roofline}
+\end{figure}
+
+Bu durum (\ref{eq:roofline}) eşitliğindeki çatı çizgisi modeliyle açıklanabilir (Şekil~\ref{fig:roofline}, Tablo~\ref{tab:roofline}). Kullanılan GPU'nun kırılma noktası $P_\mathrm{peak}/\beta \approx 48{,}3$~FLOP/bayttır. Deep CNN'in aritmetik yoğunluğu (62,6) bu değerin üzerindedir ve model işlem gücüyle sınırlıdır. Deep CNN eğitimde 6,64~TFLOP/s hıza, yani FP32 tepe değerinin \%35,8'ine ulaşmış ve GPU ortalama \%98 kullanım oranıyla çalışmıştır. Small ve Medium CNN bellek bant genişliğiyle sınırlı bölgededir. MLP'nin aritmetik yoğunluğu (43,9) kırılma noktasına yakın olduğundan çatı çizgisine göre 16,9~TFLOP/s hıza ulaşabilecekken tepe değerin yalnızca \%1,9'una ulaşmış, GPU kullanım oranı ortalama \%12,8'de kalmıştır.
+
+MLP'deki bu büyük fark, çatı çizgisi modelinin varsaydığı iki kaynağın (işlem ve bellek) dışında üçüncü bir darboğaza işaret etmektedir: çekirdek başlatma ve Python tarafındaki sabit maliyetler. MLP'de her eğitim adımı çok küçük matris çarpımlarından oluşur. Adım başına yapılan iş GPU'yu doldurmaya yetmez ve süre, işlem sayısından bağımsız olarak adım sayısıyla belirlenir. Small CNN'de GPU kullanımı \%33, Medium ve Deep CNN'de ise \%94--98'dir. Bu bulgu, asimptotik karmaşıklığın yalnızca büyük iş yüklerinde ölçülen süreyi iyi temsil ettiğini, küçük modellerde ise sabit maliyetlerin baskın olduğunu göstermektedir. Başka bir deyişle Big-O ifadesi maliyetin büyüme hızını doğru öngörmekte, ancak sabit çarpanları ve donanımın doluluk oranını içermediğinden mutlak süreyi tahmin etmemektedir.
+
+\textit{Parametre sayısı ile maliyet ilişkisi:} Aynı yapı taşlarından oluşan CNN ailesinde parametre sayısı arttıkça (38.598 $\rightarrow$ 385.670 $\rightarrow$ 4.690.950) eğitim süresi (169 $\rightarrow$ 211 $\rightarrow$ 656~s), eğitim enerjisi (13,0 $\rightarrow$ 28,1 $\rightarrow$ 91,6~kJ), modele atfedilen VRAM (92 $\rightarrow$ 169 $\rightarrow$ 360~MB) ve makro-F1 (0,9969 $\rightarrow$ 0,9983 $\rightarrow$ 0,9989) birlikte artmaktadır. Farklı mimariler karşılaştırıldığında ise bu ilişki bozulmaktadır: MLP, Small CNN'in 45 katı parametreye sahip olmasına rağmen daha az enerji harcamakta ve daha az ek VRAM kullanmakta, ancak en düşük başarıyı vermektedir. Bunun nedeni, maliyeti parametre sayısının değil (\ref{eq:train}) eşitliğindeki MAC sayısının ve ara aktivasyonların belirlemesidir.
+
+\begin{table}[!t]
+\caption{Çatı Çizgisi Analizi ve Yeşil Yapay Zekâ Metrikleri (Tüm Veri)}
+\label{tab:roofline}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & \begin{tabular}[c]{@{}r@{}}Hız\\ (TFLOP/s)\end{tabular} & \begin{tabular}[c]{@{}r@{}}Tepenin\\ \%'si\end{tabular} & \begin{tabular}[c]{@{}r@{}}GPU\\ kull. (\%)\end{tabular} & \begin{tabular}[c]{@{}r@{}}Makro-F1\\ / kJ\end{tabular} & \begin{tabular}[c]{@{}r@{}}CO$_2$\\ (g/eğitim)\end{tabular} \\
+\midrule
+MLP        & 0,36 & 1,9  & 12,8 & 0,117 & 0,76 \\
+Small CNN  & 0,78 & 4,2  & 33,1 & 0,077 & 1,19 \\
+Medium CNN & 4,25 & 22,9 & 94,1 & 0,036 & 2,58 \\
+Deep CNN   & 6,64 & 35,8 & 97,9 & 0,011 & 8,40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Çıkarımda da benzer bir eğilim gözlenmiştir (Şekil~\ref{fig:inference}). Görüntü başına çıkarım süresi MLP'de 0,72~$\mu$s, Deep CNN'de 55,18~$\mu$s'dir. Teorik ileri geçiş maliyeti 86 kat artarken süre 77 kat artmıştır. 1.024'lük büyük kümelerle yapılan çıkarımda GPU daha dolu kullanıldığından teori ile ölçüm arasındaki uyum eğitime göre daha iyidir.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_inference_theory_vs_measured}
+\caption{Teorik ileri geçiş maliyeti ile ölçülen görüntü başına çıkarım süresi (küme boyutu 1.024).}
+\label{fig:inference}
+\end{figure}
+
+\subsection{Enerji Tüketimi}
+
+Eğitim enerjisi MLP'de 8,33~kJ, Deep CNN'de 91,61~kJ olarak ölçülmüştür. Ortalama GPU gücü küçük modellerde düşük (MLP 31~W, Small CNN 49~W), büyük modellerde güç sınırına yakındır (Medium CNN 104~W, Deep CNN 111~W). CPU paket gücü ise tüm modellerde yaklaşık 28--29~W'ta sabit kalmıştır. Dolayısıyla enerji yalnızca süreyle değil, donanımın ne kadar dolu kullanıldığıyla da belirlenmektedir. (\ref{eq:energy}) eşitliğindeki ortalama GPU gücü modelden modele yaklaşık 3,5 kat değişmektedir.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig5_energy_breakdown}
+\caption{Eğitim enerjisinin bileşenleri: GPU ve CPU'nun yük kaynaklı payı ile boşta tüketilen taban güç (tüm veri).}
+\label{fig:breakdown}
+\end{figure}
+
+Şekil~\ref{fig:breakdown}, enerjinin ne kadarının gerçekten hesaplamadan kaynaklandığını göstermektedir. Ölçülen boşta güç GPU için yaklaşık 12~W, CPU için yaklaşık 26~W'tır. MLP'de toplam enerjinin \%65'i, Small CNN'de \%51'i bu taban güçten oluşmaktadır. Medium ve Deep CNN'de bu oran \%27--29'a düşmektedir. Başka bir deyişle küçük modellerde enerjinin çoğu modelin kendisinden değil, bilgisayarın açık kalmasından gelmektedir. Bu bulgu, küçük modellerin enerji verimliliğini değerlendirirken toplam ve net enerjinin ayrı raporlanması gerektiğini göstermektedir.
+
+Altmış koşumdan oluşan deneyin tamamında ölçülen enerji 0,360~kWh, buna karşılık gelen karbon salımı Türkiye şebekesine göre yaklaşık 119~g CO$_2$'dir. Tek bir Deep CNN eğitimi 8,40~g, tek bir MLP eğitimi 0,76~g CO$_2$ salımına karşılık gelmektedir.
+
+\subsection{Başarı ve Hesaplama Maliyeti Dengesi}
+
+Şekil~\ref{fig:tradeoff}, tüm veriyle eğitimde makro-F1 ile eğitim enerjisi arasındaki dengeyi göstermektedir. En yüksek başarı Deep CNN'e aittir (0,9989). Ancak Small CNN, Deep CNN'in yedide biri enerjiyle (13,0~kJ) 0,9969 makro-F1 değerine ulaşmıştır. Deep CNN'in sağladığı 0,002'lik ek başarı, yaklaşık yedi kat enerji, 3,9 kat eğitim süresi ve 11,6 kat çıkarım süresi gerektirmektedir. MLP en az enerjiyi harcasa da (8,33~kJ) başarısı belirgin biçimde düşüktür (0,9754). Small CNN'e göre yalnızca \%36 daha az enerji harcarken hatası (1--F1) sekiz kat fazladır.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_performance_energy_tradeoff}
+\caption{Tüm veriyle eğitimde makro-F1 ile eğitim enerjisi (GPU+CPU) arasındaki denge.}
+\label{fig:tradeoff}
+\end{figure}
+
+Enerji başına başarı (Tablo~\ref{tab:roofline}) tek başına ele alındığında en iyi model MLP gibi görünmektedir. Ancak bu metrik, düşük başarıyı düşük maliyetle ödüllendirdiğinden yanıltıcı olabilir. Başarı ve maliyetin birlikte değerlendirildiği Pareto bakışıyla Small CNN bu veri seti için en dengeli seçimdir. Çok yüksek başarının kritik olduğu uygulamalarda ise Deep CNN'in ek maliyeti gerekçelendirilebilir. Bu sonuç, Yeşil Yapay Zekâ yaklaşımının vurguladığı gibi, model seçiminde başarının hesaplama maliyetiyle birlikte raporlanması gerektiğini desteklemektedir~\cite{schwartz2020}.
+
+\subsection{Sınırlılıklar}
+
+Çalışmanın sınırlılıkları şunlardır: (i) Deneyler tek bir dizüstü bilgisayarda yapılmıştır; sonuçların mutlak değerleri farklı donanımlarda değişebilir. (ii) CPU enerjisi paket gücüyle ölçülmüştür; RAM, depolama ve ekran gibi bileşenlerin enerjisi ölçüme dahil değildir. (iii) Çatı çizgisi analizindeki bellek trafiği analitik bir tahmindir ve önbellek etkilerini içermez. (iv) Karbon salımı şebekenin 12 aylık ortalama karbon yoğunluğuyla hesaplanmıştır; yoğunluk mevsime ve saate göre değiştiğinden deney anındaki gerçek değer farklı olabilir. (v) Veri tamamen GPU belleğinde tutulduğundan en yüksek VRAM değerleri veri büyüklüğünü de içermektedir. (vi) SAT-6 görece kolay bir veri seti olduğundan modeller arasındaki başarı farkları küçüktür.
+
+\section{Sonuç ve Gelecek Çalışmalar}
+
+Bu çalışmada dört derin öğrenme modeli SAT-6 veri setinde zaman, bellek, enerji ve başarı açısından aynı donanım ve protokolle karşılaştırılmıştır. Eğitim süresi ve enerjinin veri büyüklüğüyle doğrusal arttığı ve teorik $O(N)$ beklentisinin deneysel olarak doğrulandığı görülmüştür. Buna karşın modeller arasındaki farklarda teorik işlem sayısı ölçülen süreyi tek başına açıklayamamıştır: küçük modeller GPU kapasitesinin çok küçük bir bölümünü kullanmış, süreleri işlem sayısından çok sabit maliyetlerle belirlenmiştir. Enerji açısından küçük modellerde toplam enerjinin yarıdan fazlasının boşta tüketilen taban güçten oluştuğu belirlenmiştir. Başarı ve maliyet birlikte değerlendirildiğinde Small CNN, Deep CNN'e çok yakın başarıyı yaklaşık yedi kat daha az enerjiyle sağlamıştır.
+
+Gelecek çalışmalarda deneylerin masaüstü GPU, yalnızca CPU ve bulut ortamları gibi farklı donanımlarda tekrarlanması; karma hassasiyetli (FP16) eğitimin~\cite{micikevicius2018} ve küme (batch) boyutunun süre ve enerji üzerindeki etkisinin incelenmesi planlanmaktadır. Ayrıca TÜBİTAK UZAY'ın Gezgin Portalı'ndaki RASAT ve GÖKTÜRK-2 uydu görüntüleriyle yerel bir veri seti oluşturulup aynı analizin tekrarlanması hedeflenmektedir.
+
+\section*{Teşekkür}
+
+Bu çalışmada Anthropic'in Claude Opus 5.5 modeli; ölçüm, analiz ve şekil çizim kodunun yazılmasında, makale metninin taslağının hazırlanıp düzenlenmesinde ve kaynakların taranıp doğrulanmasında yapay zekâ asistanı olarak kullanılmıştır. Araştırma sorusu, veri seti ve model seçimi, deney tasarımına ilişkin kararlar, deneylerin yürütülmesi ve tüm ölçümler yazarlara aittir. Yapay zekâ desteğiyle hazırlanan kod ve metinler yazarlar tarafından incelenmiş, düzenlenmiş ve doğrulanmıştır; makalenin içeriğinden yazarlar sorumludur.
+
+\begin{thebibliography}{99}
+
+\bibitem{strubell2019}
+E. Strubell, A. Ganesh, and A. McCallum, ``Energy and policy considerations for deep learning in NLP,'' in \textit{Proc. 57th Annu. Meeting Assoc. Comput. Linguistics (ACL)}, 2019, pp. 3645--3650, doi: \href{https://doi.org/10.18653/v1/P19-1355}{10.18653/v1/P19-1355}.
+
+\bibitem{schwartz2020}
+R. Schwartz, J. Dodge, N. A. Smith, and O. Etzioni, ``Green AI,'' \textit{Commun. ACM}, vol. 63, no. 12, pp. 54--63, 2020, doi: \href{https://doi.org/10.1145/3381831}{10.1145/3381831}.
+
+\bibitem{henderson2020}
+P. Henderson, J. Hu, J. Romoff, E. Brunskill, D. Jurafsky, and J. Pineau, ``Towards the systematic reporting of the energy and carbon footprints of machine learning,'' \textit{J. Mach. Learn. Res.}, vol. 21, no. 248, pp. 1--43, 2020.
+
+\bibitem{williams2009}
+S. Williams, A. Waterman, and D. Patterson, ``Roofline: An insightful visual performance model for multicore architectures,'' \textit{Commun. ACM}, vol. 52, no. 4, pp. 65--76, 2009, doi: \href{https://doi.org/10.1145/1498765.1498785}{10.1145/1498765.1498785}.
+
+\bibitem{sze2017}
+V. Sze, Y.-H. Chen, T.-J. Yang, and J. S. Emer, ``Efficient processing of deep neural networks: A tutorial and survey,'' \textit{Proc. IEEE}, vol. 105, no. 12, pp. 2295--2329, 2017, doi: \href{https://doi.org/10.1109/JPROC.2017.2761740}{10.1109/JPROC.2017.2761740}.
+
+\bibitem{lacoste2019}
+A. Lacoste, A. Luccioni, V. Schmidt, and T. Dandres, ``Quantifying the carbon emissions of machine learning,'' 2019, \textit{arXiv:1910.09700}, doi: \href{https://doi.org/10.48550/arXiv.1910.09700}{10.48550/arXiv.1910.09700}.
+
+\bibitem{patterson2021}
+D. Patterson \textit{et al.}, ``Carbon emissions and large neural network training,'' 2021, \textit{arXiv:2104.10350}, doi: \href{https://doi.org/10.48550/arXiv.2104.10350}{10.48550/arXiv.2104.10350}.
+
+\bibitem{garcia2019}
+E. García-Martín, C. F. Rodrigues, G. Riley, and H. Grahn, ``Estimation of energy consumption in machine learning,'' \textit{J. Parallel Distrib. Comput.}, vol. 134, pp. 75--88, 2019, doi: \href{https://doi.org/10.1016/j.jpdc.2019.07.007}{10.1016/j.jpdc.2019.07.007}.
+
+\bibitem{santos2024}
+S. O. S. Santos \textit{et al.}, ``Green machine learning: Analysing the energy efficiency of machine learning models,'' in \textit{Proc. 35th Irish Signals Syst. Conf. (ISSC)}, 2024, doi: \href{https://doi.org/10.1109/ISSC61953.2024.10603302}{10.1109/ISSC61953.2024.10603302}.
+
+\bibitem{yang2017}
+T.-J. Yang, Y.-H. Chen, and V. Sze, ``Designing energy-efficient convolutional neural networks using energy-aware pruning,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2017, pp. 6071--6079, doi: \href{https://doi.org/10.1109/CVPR.2017.643}{10.1109/CVPR.2017.643}.
+
+\bibitem{mittal2014}
+S. Mittal and J. S. Vetter, ``A survey of methods for analyzing and improving GPU energy efficiency,'' \textit{ACM Comput. Surv.}, vol. 47, no. 2, Art. no. 19, 2014, doi: \href{https://doi.org/10.1145/2636342}{10.1145/2636342}.
+
+\bibitem{holm2020}
+H. H. Holm, A. R. Brodtkorb, and M. L. Sætra, ``GPU computing with Python: Performance, energy efficiency and usability,'' \textit{Computation}, vol. 8, no. 1, Art. no. 4, 2020, doi: \href{https://doi.org/10.3390/computation8010004}{10.3390/computation8010004}.
+
+\bibitem{cetinkaya2022}
+T. Saray Çetinkaya and A. Sertbaş, ``Derin öğrenme algoritmalarının GPU ve CPU donanım mimarileri üzerinde uygulanması ve performans analizi: Deneysel araştırma,'' \textit{Avrupa Bilim ve Teknoloji Dergisi}, no. 33, pp. 10--19, 2022, doi: \href{https://doi.org/10.31590/ejosat.937936}{10.31590/ejosat.937936}.
+
+\bibitem{basu2015}
+S. Basu, S. Ganguly, S. Mukhopadhyay, R. DiBiano, M. Karki, and R. Nemani, ``DeepSat: A learning framework for satellite imagery,'' in \textit{Proc. 23rd SIGSPATIAL Int. Conf. Adv. Geographic Inf. Syst.}, 2015, Art. no. 37, doi: \href{https://doi.org/10.1145/2820783.2820816}{10.1145/2820783.2820816}.
+
+\bibitem{kaggle}
+``DeepSat (SAT-6) airborne dataset,'' Kaggle. Erişim: 13 Ara. 2026. [Çevrimiçi]. Mevcut: \url{https://www.kaggle.com/datasets/crawford/deepsat-sat6}
+
+\bibitem{ioffe2015}
+S. Ioffe and C. Szegedy, ``Batch normalization: Accelerating deep network training by reducing internal covariate shift,'' in \textit{Proc. 32nd Int. Conf. Mach. Learn. (ICML)}, 2015, pp. 448--456.
+
+\bibitem{simonyan2015}
+K. Simonyan and A. Zisserman, ``Very deep convolutional networks for large-scale image recognition,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2015.
+
+\bibitem{kingma2015}
+D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2015.
+
+\bibitem{lhm}
+``LibreHardwareMonitor: Open source hardware monitoring software,'' GitHub. Erişim: 13 Ara. 2026. [Çevrimiçi]. Mevcut: \url{https://github.com/LibreHardwareMonitor/LibreHardwareMonitor}
+
+\bibitem{lowcarbon}
+Low-Carbon Power, ``Electricity in Turkey in 2025/2026.'' Erişim: 13 Ara. 2026. [Çevrimiçi]. Mevcut: \url{https://lowcarbonpower.org/region/Turkey}
+
+\bibitem{paszke2019}
+A. Paszke \textit{et al.}, ``PyTorch: An imperative style, high-performance deep learning library,'' in \textit{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 32, 2019, pp. 8024--8035.
+
+\bibitem{nvidia}
+NVIDIA, ``GeForce RTX 50 Series laptops.'' Erişim: 13 Ara. 2026. [Çevrimiçi]. Mevcut: \url{https://www.nvidia.com/en-us/geforce/laptops/50-series/}
+
+\bibitem{micikevicius2018}
+P. Micikevicius \textit{et al.}, ``Mixed precision training,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2018.
+
+\end{thebibliography}
+
+\end{document}
